@@ -8,11 +8,11 @@ picocli = "4.7.7"
 logback = "1.6.8"
 slf4j = "2.0.20"
 sqlite-jdbc = "3.54.1.0"
-aws-sdk = "2.59.4"
+aws-sdk = "2.59.10"
 cucumber = "8.1.0"
 shadow = "9.6.1"
 foojay-resolver = "1.0.0"
-spotbugs-plugin = "6.5.13"
+spotbugs-plugin = "6.5.15"
 spotbugs-annotations = "4.10.5"
 
 [libraries]
