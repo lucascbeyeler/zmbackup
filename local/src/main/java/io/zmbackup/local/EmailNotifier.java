@@ -25,6 +25,7 @@ public class EmailNotifier implements Notifier {
     private final boolean notifyOnFinishSuccess;
     private final boolean notifyOnFinishError;
 
+    /** Emails are sent during the backup, so a mail server that hangs would hang the backup too. */
     private static final int SMTP_TIMEOUT_MILLIS = 30_000;
 
     public EmailNotifier(
@@ -103,6 +104,7 @@ public class EmailNotifier implements Notifier {
         return "Zmbackup - FAILURE - " + routine + " completed with errors";
     }
 
+    /** These values go straight into SMTP commands, so a line break could add commands of its own. */
     private static String requireNoCrlf(String value, String fieldName) {
         Objects.requireNonNull(value, fieldName + " must not be null");
         if (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {

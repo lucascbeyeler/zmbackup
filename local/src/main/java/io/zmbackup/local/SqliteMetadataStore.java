@@ -33,6 +33,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
+/**
+ * Keeps session records in SQLite. One connection is shared for the whole run and guarded by a lock, because
+ * parallel backups with a connection each would fight over SQLite's single write lock.
+ */
 public class SqliteMetadataStore implements MetadataStore, Closeable {
 
     private static final Logger LOG = Logger.getLogger(SqliteMetadataStore.class.getName());
@@ -71,6 +75,7 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
     private static final String CREATE_INDEX_BACKUP_ACCOUNT_SESSION_ID =
             "create index if not exists idx_backup_account_sessionID on backup_account(sessionID)";
 
+    /** In-memory databases, used in tests. They are not real files, so they get no file permissions. */
     private static final String SQLITE_URI_PREFIX = "file:";
 
     private final ReentrantLock lock = new ReentrantLock();
@@ -93,6 +98,7 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
         }
     }
 
+    /** Creates the file before SQLite does, so it is never readable by others, not even for a moment. */
     private static void hardenDatabaseFile(Path databaseFile) throws IOException {
         Path parent = databaseFile.toAbsolutePath().getParent();
         if (parent != null) {
@@ -260,6 +266,10 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
         }
     }
 
+    /**
+     * "create table if not exists" never changes the type of an existing column, so an old text column has to
+     * be replaced. Even then, SQLite can hold text in an integer column, so each value is checked too.
+     */
     private int normalizeSessionSizeColumn() throws SQLException {
         int converted = 0;
         if (isTextColumn("backup_session", "size")) {
@@ -465,6 +475,7 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
         return converted;
     }
 
+    /** Takes the type from the session ID, so it works with any old label. */
     private static String normalizeLegacyType(String sessionId, String currentValue) {
         if (isKnownSessionPrefix(currentValue)) {
             return currentValue;
@@ -558,6 +569,10 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
         }
     }
 
+    /**
+     * Counts accounts in FAILED sessions too: a session fails if any account does, but an account is only
+     * recorded if its own backup worked.
+     */
     @Override
     public Optional<Instant> lastSuccessfulBackupTime(String email) throws IOException {
         List<String> mailboxPrefixes = BackupType.mailboxSessionPrefixes();
@@ -631,6 +646,10 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
         return true;
     }
 
+    /**
+     * Copying the file could miss recent changes that are still in SQLite's -wal file. VACUUM INTO gives a
+     * complete copy. Its target must not exist yet, so it goes into a new temporary folder.
+     */
     @Override
     public void exportSelfBackup(OutputStream destination) throws IOException {
         Path snapshotDir = PosixFileHardening.createTempDirectory("zmbackup-self-");
@@ -667,6 +686,7 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
     private static Connection openConnection(String jdbcUrl) throws SQLException {
         Connection connection = DriverManager.getConnection(jdbcUrl);
         try (Statement statement = connection.createStatement()) {
+            // Both are for other zmbackup processes: wait for a writer, and allow reading during a backup.
             statement.execute("PRAGMA busy_timeout = 5000");
             statement.execute("PRAGMA journal_mode = WAL");
         }
@@ -690,6 +710,7 @@ public class SqliteMetadataStore implements MetadataStore, Closeable {
             throw unreadableLegacyRow(
                     "backup_session", sessionId, "initial_date/conclusion_date", rs.getString("initial_date"), e);
         }
+        // getLong would not fail on text: it would read "10M" as 10.
         if ("text".equals(rs.getString("size_kind"))) {
             throw unreadableLegacyRow(
                     "backup_session",

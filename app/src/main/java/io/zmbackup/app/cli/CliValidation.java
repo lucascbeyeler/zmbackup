@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+/** Checks what the user types. Names found in LDAP do not come through here; BackupService checks those. */
 final class CliValidation {
 
     private static final Pattern EMAIL = Identifiers.EMAIL;

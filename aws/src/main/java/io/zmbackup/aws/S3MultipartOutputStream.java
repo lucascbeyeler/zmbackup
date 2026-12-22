@@ -19,8 +19,13 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 
+/**
+ * Uploads to S3 while the export is still running. The size is not known in advance and may not fit in
+ * memory, so only one part is kept at a time. Small files are sent in a single request.
+ */
 final class S3MultipartOutputStream extends OutputStream {
 
+    /** S3 needs at least 5 MiB for every part but the last. */
     static final int PART_SIZE_BYTES = 8 * 1024 * 1024;
 
     private static final Logger LOG = Logger.getLogger(S3MultipartOutputStream.class.getName());
@@ -127,6 +132,7 @@ final class S3MultipartOutputStream extends OutputStream {
         }
     }
 
+    /** Deletes the parts already sent, which would otherwise stay in S3 and be billed. */
     private void abort() {
         if (uploadId == null) {
             return;

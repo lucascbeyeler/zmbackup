@@ -32,6 +32,7 @@ function cron_daemon_running() {
   grep -qxE 'cron|crond' "$PROC_DIR"/[0-9]*/comm 2> /dev/null
 }
 
+# Runs before the build, so a missing cron daemon is reported before Zmbackup is installed.
 function check_cron_daemon() {
   printf "  Cron Daemon...	          "
   if [[ $ZMBKP_SKIP_CRON_CHECK == "Y" ]]; then

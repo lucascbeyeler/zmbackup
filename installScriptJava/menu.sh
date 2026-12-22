@@ -158,6 +158,7 @@ function openssl_binary() {
   fi
 }
 
+# Returns 0 if the CA matches the server's certificate, 1 if it does not, 2 if it could not be checked.
 function probe_ca_against_server() {
   local OPENSSL
   OPENSSL=$(openssl_binary) || return 2

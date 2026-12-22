@@ -29,6 +29,10 @@ public class SessionService {
                 .toList();
     }
 
+    /**
+     * Finds sessions whose files are gone but whose record is still there. Running sessions are left out,
+     * because they may not have written a file yet.
+     */
     public List<BackupSession> findGhostSessions() throws IOException {
         List<BackupSession> ghosts = new ArrayList<>();
         for (BackupSession session : metadataStore.listSessions()) {
@@ -50,6 +54,7 @@ public class SessionService {
         if (metadataStore.findSession(sessionId).isEmpty()) {
             return false;
         }
+        // Files first, for the same reason as in HousekeepService.remove.
         storageProvider.deleteSession(sessionId);
         metadataStore.deleteSession(sessionId);
         return true;

@@ -5,6 +5,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPInputStream;
 
+/**
+ * Counts the real items in a mailbox archive. It reads the few tar fields it needs itself, because core uses
+ * no libraries. PAX headers are skipped and not decoded; long names are expected in GNU format.
+ */
 public final class TarEntryCounter {
 
     private static final int BLOCK_SIZE = 512;
@@ -14,6 +18,10 @@ public final class TarEntryCounter {
     private static final int TYPEFLAG_OFFSET = 156;
     private static final char REGULAR_FILE_TYPEFLAG_USTAR = '0';
     private static final char REGULAR_FILE_TYPEFLAG_V7 = '\0';
+    /**
+     * Marks an entry that holds the full name of the next one. Common here, because Zimbra puts the mail
+     * subject in the file name.
+     */
     private static final char GNU_LONGNAME_TYPEFLAG = 'L';
 
     private TarEntryCounter() {
@@ -36,6 +44,8 @@ public final class TarEntryCounter {
                 }
                 String name = pendingLongName != null ? pendingLongName : extractHeaderName(header);
                 pendingLongName = null;
+                // Real items are always inside a folder. Files at the top level describe the folders
+                // themselves, and even an empty mailbox has some.
                 if (isRegularFile(typeflag) && name.indexOf('/') >= 0) {
                     count++;
                 }

@@ -87,6 +87,7 @@ public class ZimbraRestMailboxExporter implements ZimbraMailboxExporter {
         this.adminUser = Objects.requireNonNull(adminUser, "adminUser must not be null");
         this.adminPassword = Objects.requireNonNull(adminPassword, "adminPassword must not be null");
         HttpClient.Builder builder = HttpClient.newBuilder()
+                // Zimbra speaks HTTP/1.1. Trying HTTP/2 first can break uploads of unknown length.
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(CONNECT_TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NEVER);
@@ -115,6 +116,10 @@ public class ZimbraRestMailboxExporter implements ZimbraMailboxExporter {
         }
     }
 
+    /**
+     * Java checks the host name itself unless the trust manager is an X509ExtendedTrustManager.
+     * TrustAllTrustManager is not one, so on its own it would still refuse a certificate with another name.
+     */
     static final class NoHostnameCheckTrustManager extends X509ExtendedTrustManager {
         private final X509TrustManager delegate;
 
@@ -164,6 +169,8 @@ public class ZimbraRestMailboxExporter implements ZimbraMailboxExporter {
 
     @Override
     public boolean export(String account, OutputStream destination, Instant since) throws IOException {
+        // Ask for a plain tar and compress it here: Zimbra's own gzip takes far longer than the export
+        // itself.
         String query = "fmt=tar";
         if (since != null) {
             query += "&query=after:\"" + AFTER_DATE_FORMAT.format(since) + "\"";
@@ -199,6 +206,8 @@ public class ZimbraRestMailboxExporter implements ZimbraMailboxExporter {
         }
         transport.post(
                 restUri(account, "fmt=tgz&resolve=skip"),
+                // The stream can only be read once. That is why redirects are off: sending it again would
+                // send nothing.
                 BodyPublishers.ofInputStream(() -> source),
                 "mailbox restore for " + account);
     }
@@ -261,6 +270,10 @@ public class ZimbraRestMailboxExporter implements ZimbraMailboxExporter {
         }
     }
 
+    /**
+     * The account goes into the path as plain text, so it is checked first. The /service prefix is needed:
+     * without it, Zimbra answers 401 when an admin opens another account's mailbox.
+     */
     private URI restUri(String account, String query) throws IOException {
         if (!ACCOUNT_PATTERN.matcher(account).matches()) {
             throw new IOException("Invalid Zimbra account identifier: " + account);

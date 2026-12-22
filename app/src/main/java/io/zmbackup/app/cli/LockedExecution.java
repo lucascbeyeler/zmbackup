@@ -9,8 +9,13 @@ import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.List;
 
+/**
+ * Takes the run lock before building the AppContext, which opens the database. The other way round, a second
+ * command could hit a busy database and show a confusing SQLite error.
+ */
 final class LockedExecution {
 
+    /** Its own code, so scripts can tell "already running" from a real failure. */
     static final int LOCK_CONTENTION_EXIT_CODE = 4;
 
     private LockedExecution() {}

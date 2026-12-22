@@ -28,6 +28,10 @@ public final class HumanReadableSize {
         return (tenths / 10.0) + UNITS[unitIndex];
     }
 
+    /**
+     * Only for sizes that old versions saved as text. They were rounded, so the result is close but not
+     * exact.
+     */
     public static long parseApprox(String formatted) {
         String trimmed = formatted.trim();
         if (trimmed.isEmpty()) {

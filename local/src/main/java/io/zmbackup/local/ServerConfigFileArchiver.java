@@ -23,8 +23,16 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+/**
+ * Archives server files and puts them back at their original paths. Links are not followed. An entry that
+ * cannot be listed is skipped, but a listed file that cannot be opened makes the whole export fail.
+ */
 public class ServerConfigFileArchiver implements ServerConfigArchiver {
 
+    /**
+     * Lists each file's permissions, because ZipEntry cannot store them. Without it, private keys could come
+     * back readable by everyone.
+     */
     private static final String MANIFEST_ENTRY_NAME = "MANIFEST.tsv";
     private static final String NO_PERMISSIONS_MARKER = "-";
     private static final Path FILESYSTEM_ROOT = Path.of("/");
@@ -82,6 +90,7 @@ public class ServerConfigFileArchiver implements ServerConfigArchiver {
             }
             Map<String, String> permissionsByName = readManifest(zip.getInputStream(manifestEntry));
 
+            // Check every entry before writing any, so a changed archive is never partly applied.
             List<TargetEntry> targets = new ArrayList<>();
             Enumeration<? extends ZipEntry> zipEntries = zip.entries();
             while (zipEntries.hasMoreElements()) {
@@ -96,6 +105,8 @@ public class ServerConfigFileArchiver implements ServerConfigArchiver {
                 try {
                     applyOne(zip, mapping, permissionsByName);
                 } catch (IOException e) {
+                    // Zimbra's own user can read some root-owned files, such as conf/crontabs, but cannot
+                    // replace them.
                     skipped.add(mapping.entry().getName());
                 }
             }
@@ -121,6 +132,7 @@ public class ServerConfigFileArchiver implements ServerConfigArchiver {
     private Path resolveAndValidateTarget(String entryName) throws IOException {
         Path target = FILESYSTEM_ROOT.resolve(entryName).normalize();
         for (Path root : roots) {
+            // Path.startsWith compares whole names, so /opt/zimbra/conf does not match /opt/zimbra/conf2.
             if (target.startsWith(root)) {
                 return target;
             }
@@ -155,6 +167,7 @@ public class ServerConfigFileArchiver implements ServerConfigArchiver {
     }
 
     private List<FileEntry> collectFiles() throws IOException {
+        // Keyed by name because the paths can overlap, and a zip cannot hold the same entry twice.
         Map<String, FileEntry> byName = new LinkedHashMap<>();
         for (Path root : roots) {
             if (!Files.exists(root)) {

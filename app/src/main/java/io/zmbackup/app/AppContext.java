@@ -55,6 +55,10 @@ import java.util.Locale;
 import org.slf4j.LoggerFactory;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 
+/**
+ * Builds every part from the config, with plain constructors instead of a dependency injection framework. A
+ * new one is built for each command.
+ */
 public final class AppContext {
 
     private static final String METADATA_STORE_FILENAME = "sessions.sqlite3";
@@ -145,6 +149,7 @@ public final class AppContext {
             this.housekeepService = new HousekeepService(storageProvider, metadataStore);
             this.migrationService = new MigrationService(storageProvider, metadataStore);
         } catch (IOException | RuntimeException e) {
+            // The caller never gets this object, so nobody else could close the database.
             closeIfCloseable(builtMetadataStore);
             throw e;
         }
@@ -204,6 +209,10 @@ public final class AppContext {
         return acquireRunLock(config, ALL_LOCK_RESOURCES);
     }
 
+    /**
+     * Follows the metadata backend, not the storage backend: the records are what identifies an install.
+     * Static, because the lock must be held before an AppContext is built.
+     */
     public static RunLock acquireRunLock(AppConfig config, List<String> lockResources) throws IOException {
         if (config.metadata().backend() == MetadataBackend.DYNAMODB) {
             DynamoDbConfig dynamodb = config.metadata().dynamodb();
@@ -268,6 +277,7 @@ public final class AppContext {
         }
     }
 
+    /** Only warns: equal values are probably a mistake, but not certainly. */
     private static void checkAdminCredentialTemplating(AppConfig config) {
         if (config.zimbraMailbox().adminUser().equals(config.zimbraMailbox().backupUser())) {
             LOG.warn(

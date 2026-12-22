@@ -32,6 +32,7 @@ public class FileBlocklist implements Blocklist {
         return blocked.contains(normalize(identifier));
     }
 
+    /** Zimbra addresses ignore case, so a blocked address must match in any case. */
     private static String normalize(String identifier) {
         return identifier.toLowerCase(Locale.ROOT);
     }

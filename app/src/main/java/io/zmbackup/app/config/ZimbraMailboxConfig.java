@@ -58,6 +58,7 @@ public record ZimbraMailboxConfig(
                 DEFAULT_TRANSFER_RETRIES, null);
     }
 
+    /** Hides the password, in case the config ends up in a log or an error. */
     @Override
     public String toString() {
         return "ZimbraMailboxConfig[backupUser=" + backupUser

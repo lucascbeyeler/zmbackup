@@ -29,10 +29,16 @@ import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.GetItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 
+/**
+ * A run lock for hosts that share DynamoDB but no disk. Unlike a file lock, it is not freed when the process
+ * is killed, so it runs out after a while and is renewed while in use. It has its own table because it is
+ * taken before a session exists.
+ */
 public final class DynamoDBLock implements RunLock {
 
     private static final String LOCK_ID_PREFIX = "zmbackup-";
     private static final Logger LOG = Logger.getLogger(DynamoDBLock.class.getName());
+    /** Renews three times per lease, so one failed renewal does not lose the lock. */
     private static final int HEARTBEAT_INTERVAL_DIVISOR = 3;
     private static final Duration HEARTBEAT_SHUTDOWN_WAIT = Duration.ofSeconds(5);
 
@@ -77,6 +83,7 @@ public final class DynamoDBLock implements RunLock {
             Duration heartbeatInterval,
             List<String> resources)
             throws IOException {
+        // Sorted, so two commands always take their locks in the same order.
         List<String> lockIds = resources.stream().distinct().sorted().map(r -> LOCK_ID_PREFIX + r).toList();
         if (lockIds.isEmpty()) {
             throw new IllegalArgumentException("resources must not be empty");
@@ -116,6 +123,8 @@ public final class DynamoDBLock implements RunLock {
         item.put("holder", AttributeValue.fromS(holderDescription()));
         item.put("lockToken", AttributeValue.fromS(lockToken));
         item.put("expiresAt", AttributeValue.fromS(expiresAt.toString()));
+        // Only for DynamoDB's Time To Live, which needs a number. It cleans up old items, but the lock does
+        // not rely on it.
         item.put("expiresAtEpochSeconds", AttributeValue.fromN(Long.toString(expiresAt.getEpochSecond())));
         client.putItem(PutItemRequest.builder()
                 .tableName(lockTable)
@@ -181,6 +190,7 @@ public final class DynamoDBLock implements RunLock {
 
     @Override
     public void close() throws IOException {
+        // Stop renewing first, or a late renewal could put back an item that was just deleted.
         stopHeartbeat();
         IOException failure = null;
         try {
@@ -190,6 +200,7 @@ public final class DynamoDBLock implements RunLock {
                     client.deleteItem(DeleteItemRequest.builder()
                             .tableName(lockTable)
                             .key(Map.of("lockId", AttributeValue.fromS(lockId)))
+                            // Never delete a lock that another process took over after ours ran out.
                             .conditionExpression("lockToken = :token")
                             .expressionAttributeValues(Map.of(":token", AttributeValue.fromS(lockToken)))
                             .build());

@@ -38,14 +38,24 @@ import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanResponse;
 import software.amazon.awssdk.services.dynamodb.model.WriteRequest;
 
+/**
+ * Keeps session records in DynamoDB. It never creates the tables: that can take minutes, too long for a
+ * command.
+ */
 public final class DynamoDBMetadataStore implements MetadataStore {
 
+    /**
+     * The account table is keyed by email. Without this index, finding a session's accounts would read the
+     * whole table.
+     */
     static final String SESSION_ID_INDEX = "sessionId-index";
 
+    /** DynamoDB's limits per request: 100 reads, 25 writes. */
     private static final int BATCH_GET_SIZE = 100;
     private static final int BATCH_WRITE_SIZE = 25;
     private static final int MAX_UNPROCESSED_KEYS_RETRIES = 8;
     private static final long UNPROCESSED_KEYS_BASE_BACKOFF_MILLIS = 50;
+    /** More than one, because the newest session may still be running and must be skipped. */
     private static final int RECENT_CANDIDATE_LIMIT = 5;
 
     private final DynamoDbClient client;
@@ -239,6 +249,10 @@ public final class DynamoDBMetadataStore implements MetadataStore {
         return false;
     }
 
+    /**
+     * Reads only the newest records of one type, so the cost does not grow with the account's history.
+     * Session IDs of one type sort by time, because their timestamp has a fixed width.
+     */
     private List<BackupAccountRecord> queryMostRecentByPrefix(String email, String prefix, int limit)
             throws IOException {
         try {
@@ -308,6 +322,9 @@ public final class DynamoDBMetadataStore implements MetadataStore {
         }
     }
 
+    /**
+     * DynamoDB may handle only part of a batch when it is busy. Retrying at once would only add to the load.
+     */
     private static void sleepBeforeRetry(int attempt) throws IOException {
         try {
             Thread.sleep(UNPROCESSED_KEYS_BASE_BACKOFF_MILLIS << Math.min(attempt, 10));
@@ -389,6 +406,9 @@ public final class DynamoDBMetadataStore implements MetadataStore {
                 item.containsKey("conclusionDate") ? fromDb(item.get("conclusionDate").s()) : null);
     }
 
+    /**
+     * Old versions saved sizes as text, and existing items are never rewritten, so both forms must be read.
+     */
     private static long readSize(AttributeValue value) {
         return value.n() != null ? Long.parseLong(value.n()) : HumanReadableSize.parseApprox(value.s());
     }

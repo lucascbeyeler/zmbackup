@@ -18,10 +18,12 @@ subprojects {
     apply(plugin = "jacoco")
     apply(plugin = "com.github.spotbugs")
 
+    // The generated "libs" accessors do not work inside subprojects {}, so look the catalog up by name.
     val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
 
     configure<JavaPluginExtension> {
         toolchain {
+            // 17, because Zimbra servers may have nothing newer, and a jar built for a later version will not start there.
             languageVersion.set(JavaLanguageVersion.of(17))
         }
     }

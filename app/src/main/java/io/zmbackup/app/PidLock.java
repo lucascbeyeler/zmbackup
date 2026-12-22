@@ -14,6 +14,11 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * A run lock made of one locked file per backup type. The operating system frees it when the process ends,
+ * even in a crash, so there are never old locks to clean up. The PID in the file is only for the error
+ * message.
+ */
 public final class PidLock implements RunLock {
 
     private static final String LOCK_FILENAME = "zmbackup.pid";
@@ -31,6 +36,7 @@ public final class PidLock implements RunLock {
     }
 
     public static PidLock acquire(Path workDir, String resource) throws IOException {
+        // The lock is taken before the database is opened, so the folder may not exist yet.
         PosixFileHardening.createDirectories(workDir);
         Path lockFile = workDir.resolve(lockFileName(resource));
         FileChannel channel = FileChannel.open(
@@ -39,6 +45,7 @@ public final class PidLock implements RunLock {
             FileLock lock;
             try {
                 lock = channel.tryLock();
+            // Thrown when this same process holds the lock. For another process, tryLock returns null.
             } catch (OverlappingFileLockException e) {
                 lock = null;
             }

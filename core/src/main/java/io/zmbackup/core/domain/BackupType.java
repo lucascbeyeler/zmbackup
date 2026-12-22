@@ -44,6 +44,10 @@ public enum BackupType {
                 .toList();
     }
 
+    /**
+     * A type always conflicts with itself, even with no LDAP or mailbox part. Otherwise this list could be
+     * empty, and SqliteMetadataStore.backedUpSince would build invalid SQL.
+     */
     public List<String> conflictingSessionPrefixes() {
         return Arrays.stream(values())
                 .filter(other -> other == this

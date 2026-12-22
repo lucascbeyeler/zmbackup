@@ -25,6 +25,7 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 
 public final class S3StorageProvider implements StorageProvider {
 
+    /** The most keys S3 accepts in one delete request. */
     private static final int DELETE_BATCH_SIZE = 1000;
 
     private final S3Client s3Client;
@@ -37,6 +38,8 @@ public final class S3StorageProvider implements StorageProvider {
         S3ClientBuilder builder = S3Client.builder()
                 .region(Region.of(Objects.requireNonNull(region, "region must not be null")))
                 .serviceConfiguration(
+                        // Saves CPU: S3 checks uploads itself, and the ETag of a multipart upload is not a
+                        // checksum of its content.
                         S3Configuration.builder().checksumValidationEnabled(false).build());
         if (endpointOverride != null) {
             builder.endpointOverride(endpointOverride).forcePathStyle(true);
@@ -128,6 +131,10 @@ public final class S3StorageProvider implements StorageProvider {
         deleteObjects(listObjects(sessionPrefix(sessionId)));
     }
 
+    /**
+     * Cannot see unfinished uploads, because S3 does not list them. The bucket needs a lifecycle rule for
+     * those.
+     */
     @Override
     public int deleteEmptyFiles() throws IOException {
         List<S3Object> empty = new ArrayList<>();

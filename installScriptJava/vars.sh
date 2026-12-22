@@ -32,6 +32,7 @@ OSE_USER="${OSE_USER:-$SUITE_USER}"
 OSE_INSTALL_DIR="${OSE_INSTALL_DIR:-$SUITE_DIR}"
 OSE_DEFAULT_BKP_DIR="${OSE_DEFAULT_BKP_DIR:-$SUITE_DIR/backup}"
 OSE_INSTALL_DOMAIN="${OSE_INSTALL_DOMAIN:-$(sudo -H -u "$OSE_USER" bash -c "$OSE_INSTALL_DIR/bin/zmprov gad | head -1")}"
+# A name, not an IP address, because TLS certificates are issued for the host name.
 OSE_INSTALL_HOSTNAME=$(hostname --fqdn)
 OSE_INSTALL_ADDRESS="${OSE_INSTALL_ADDRESS:-$OSE_INSTALL_HOSTNAME}"
 OSE_INSTALL_LDAPPASS="${OSE_INSTALL_LDAPPASS:-$(sudo -H -u "$OSE_USER" bash -c "$OSE_INSTALL_DIR/bin/zmlocalconfig -s zimbra_ldap_password" | awk '{print $3}')}"

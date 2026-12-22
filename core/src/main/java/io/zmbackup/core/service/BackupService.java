@@ -75,6 +75,7 @@ public class BackupService {
     private static final String SERVER_CONFIG_IDENTIFIER = "serverconfig";
     private static final String SELF_IDENTIFIER = "self";
 
+    /** Extra overlap, to allow for clock and time zone differences with Zimbra. */
     private static final Duration INCREMENTAL_LOOKBACK = Duration.ofHours(48);
 
     private static final Duration SESSION_ID_RETRY_BUDGET = Duration.ofSeconds(5);
@@ -249,6 +250,10 @@ public class BackupService {
         return Optional.of(completed);
     }
 
+    /**
+     * Session IDs only go down to the second, and saving a session replaces one with the same ID. So wait for
+     * a free ID instead of overwriting another session.
+     */
     private String uniqueSessionId(BackupType type) throws IOException {
         Instant deadline = Instant.now().plus(SESSION_ID_RETRY_BUDGET);
         while (true) {
@@ -270,6 +275,7 @@ public class BackupService {
         }
     }
 
+    /** Without this, a run that is interrupted would stay IN PROGRESS forever. */
     private void recordFailedSession(
             String sessionId, BackupType type, Instant sessionStart, EmptyMailboxReport emptyMailboxReport)
             throws IOException {
@@ -284,6 +290,9 @@ public class BackupService {
         void run() throws IOException;
     }
 
+    /**
+     * Also catches unchecked exceptions: a bug in a notifier must not fail a backup whose real work is done.
+     */
     private void notifySafely(NotifierCall call) {
         try {
             call.run();
@@ -294,6 +303,10 @@ public class BackupService {
         }
     }
 
+    /**
+     * Accounts whose export returned nothing. That is an error for a whole mailbox, but normal for an
+     * incremental. The sets are concurrent because accounts are backed up in parallel.
+     */
     private static final class EmptyMailboxes {
         private final Set<String> returnedNothing = new ConcurrentSkipListSet<>();
         private final Set<String> noNewContent = new ConcurrentSkipListSet<>();
@@ -379,6 +392,7 @@ public class BackupService {
         return true;
     }
 
+    /** LDAP goes first, so if it fails the mailbox export is skipped. */
     private void fullExport(String sessionId, String identifier, EmptyMailboxes emptyMailboxes) throws IOException {
         try (OutputStream destination = storageProvider.openWrite(sessionId, identifier, LDIFF_SUFFIX)) {
             ldapExporter.export(identifier, LdapObjectType.ACCOUNT, destination);
@@ -423,6 +437,11 @@ public class BackupService {
         return new ArrayList<>(merged);
     }
 
+    /**
+     * Names found in LDAP never pass through the command line checks, so they are checked here before they
+     * reach a path, a URL or an LDAP search. Signature names are free text, so they are let through; the
+     * storage adapter still guards the path.
+     */
     private List<String> filterMalformed(LdapObjectType objectType, List<String> identifiers) {
         if (objectType == LdapObjectType.SIGNATURE) {
             return identifiers;
@@ -456,6 +475,8 @@ public class BackupService {
         if (!lockBackup || force || identifiers.isEmpty()) {
             return identifiers;
         }
+        // Midnight, not "24 hours ago": daily cron jobs start exactly 24 hours apart and would skip each
+        // other.
         Instant since = LocalDate.now(clock).atStartOfDay(clock.getZone()).toInstant();
         List<Callable<Boolean>> tasks = new ArrayList<>(identifiers.size());
         for (String identifier : identifiers) {
@@ -475,6 +496,7 @@ public class BackupService {
     }
 
     private static LdapObjectType objectTypeFor(BackupType type) {
+        // No default on purpose: a new backup type must not compile until it is handled here.
         return switch (type) {
             case LDAP, MAILBOX, FULL, INCREMENTAL -> LdapObjectType.ACCOUNT;
             case ALIAS -> LdapObjectType.ALIAS;

@@ -1,14 +1,17 @@
 #!/bin/bash
 
+# An empty value stays unquoted, so Zmbackup reports it as missing instead of trying an empty password.
 function yaml_single_quoted() {
   [[ -z "$1" ]] && return
   printf "'%s'" "${1//\'/\'\'}"
 }
 
+# Escapes what sed would treat as special, since passwords can hold any character.
 function sed_replacement() {
   printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
 }
 
+# Cron runs with a short PATH, where "java" may be another version or missing.
 function pin_launcher_java() {
   local JAVA_BIN
   JAVA_BIN=$(command -v java) || return 0
@@ -18,6 +21,7 @@ function pin_launcher_java() {
 function migrate_legacy_sessions() {
   if [[ -f "$OSE_DEFAULT_BKP_DIR/sessions.txt" ]]; then
     echo "Found an existing sessions.txt - migrating it into the SQLite metadata store..."
+    # Full path, because sudo on RedHat does not search /usr/local/bin.
     sudo -H -u "$OSE_USER" "$ZMBKP_SRC"/zmbackup migrate
     echo ""
     echo "IMPORTANT - before your first backup with this Java build:"
@@ -88,6 +92,7 @@ function deploy_upgrade_java() {
   pin_launcher_java
 
   if [[ -f "$ZMBKP_CRON_FILE" ]]; then
+    # Cron ignores a file here that is not owned by root or that others can write to.
     chown "$ZMBKP_CRON_OWNER" "$ZMBKP_CRON_FILE"
     chmod 644 "$ZMBKP_CRON_FILE"
   fi

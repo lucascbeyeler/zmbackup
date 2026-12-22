@@ -10,6 +10,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Runs the "logger" command, because Java cannot open the datagram socket that Linux uses for syslog. A
+ * failure here is only reported to Logback, so it never stops a backup.
+ */
 public final class LocalSyslogAppender extends UnsynchronizedAppenderBase<ILoggingEvent> {
 
     private static final String FACILITY = "local7";

@@ -12,6 +12,10 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
 
+/**
+ * Creates files and folders that only the owner can read. Does nothing special where POSIX permissions are
+ * not supported.
+ */
 public final class PosixFileHardening {
 
     private static final Set<PosixFilePermission> DIRECTORY_PERMISSIONS = PosixFilePermissions.fromString("rwx------");
@@ -25,6 +29,7 @@ public final class PosixFileHardening {
         return FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
     }
 
+    /** Lets tests reach the branches without POSIX, which never run on Linux. */
     static void setPosixSupportedForTesting(boolean value) {
         posixSupported = value;
     }
@@ -33,6 +38,7 @@ public final class PosixFileHardening {
         posixSupported = detectPosixSupport();
     }
 
+    /** Only sets permissions on folders it creates. Folders that already exist are left alone. */
     public static void createDirectories(Path dir) throws IOException {
         if (posixSupported) {
             Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(DIRECTORY_PERMISSIONS));
@@ -75,6 +81,8 @@ public final class PosixFileHardening {
         }
         SeekableByteChannel channel =
                 Files.newByteChannel(file, Set.of(options), PosixFilePermissions.asFileAttribute(FILE_PERMISSIONS));
+        // Permissions passed when opening only apply to new files, so set them again for a file that already
+        // existed.
         Files.setPosixFilePermissions(file, FILE_PERMISSIONS);
         return Channels.newOutputStream(channel);
     }

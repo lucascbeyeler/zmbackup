@@ -43,12 +43,17 @@ import javax.net.SocketFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLHandshakeException;
 
+/**
+ * Talks to Zimbra's LDAP through a connection pool. The pool repeats StartTLS and the login when it replaces
+ * a dropped connection. LDAPConnection's own auto-reconnect does not, and would go on without encryption.
+ */
 public class UnboundIdLdapAdapter implements AccountDiscovery, ZimbraLdapExporter, Closeable {
 
     private static final long CONNECT_TIMEOUT_MILLIS = 30_000;
 
     private static final long DEFAULT_RESPONSE_TIMEOUT_MILLIS = 600_000;
 
+    /** The same as the highest maxParallelProcesses, so the pool never holds work back. */
     private static final int MAX_POOL_CONNECTIONS = 256;
 
     private final String host;
@@ -165,6 +170,10 @@ public class UnboundIdLdapAdapter implements AccountDiscovery, ZimbraLdapExporte
         }
     }
 
+    /**
+     * Replaces the entry, so for a moment it does not exist. If adding the new one fails, the old one is put
+     * back. If the old one could not be deleted, it stays and that counts as success.
+     */
     @Override
     public void restore(LdapObjectType type, InputStream source) throws IOException {
         Entry entry = readEntry(source);
@@ -204,6 +213,7 @@ public class UnboundIdLdapAdapter implements AccountDiscovery, ZimbraLdapExporte
         }
     }
 
+    /** Never deletes anything, so it is safe to run again. */
     @Override
     public void restoreDomain(InputStream source) throws IOException {
         Entry entry = readEntry(source);
@@ -251,6 +261,10 @@ public class UnboundIdLdapAdapter implements AccountDiscovery, ZimbraLdapExporte
 
     private static final Pattern DOMAIN_PATTERN = Identifiers.DOMAIN;
 
+    /**
+     * The domain goes into the DN as plain text, so a "," or "=" could point the search somewhere else. Names
+     * given with --domain are not checked in BackupService, so check here.
+     */
     private static String domainBaseDn(String domain) throws IOException {
         if (!DOMAIN_PATTERN.matcher(domain).matches()) {
             throw new IOException("Invalid domain name: " + domain);
@@ -283,6 +297,7 @@ public class UnboundIdLdapAdapter implements AccountDiscovery, ZimbraLdapExporte
         }
     }
 
+    /** Only used by tests, to check connection errors. Everything else uses the pool. */
     LDAPConnection connect() throws IOException {
         LDAPConnection connection = null;
         try {

@@ -25,6 +25,11 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Imports an old sessions.txt. The end time is written in the system's language there and cannot be read
+ * safely, so the start time is used instead. Sizes are not there at all, so they are measured from the files
+ * on disk now.
+ */
 public final class MigrationService {
 
     private static final Logger LOG = Logger.getLogger(MigrationService.class.getName());

@@ -22,6 +22,7 @@ public record ZimbraLdapConfig(
         }
     }
 
+    /** Hides the password, in case the config ends up in a log or an error. */
     @Override
     public String toString() {
         return "ZimbraLdapConfig[url=" + url

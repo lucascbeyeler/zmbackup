@@ -15,6 +15,10 @@ import java.util.stream.Collectors;
 
 public final class CloudMigrationService {
 
+    /**
+     * Must list every suffix that BackupService writes. A missing one means those files are never copied,
+     * with no error.
+     */
     private static final List<String> SUFFIXES = List.of("ldiff", "tgz", "zip", "sqlite3");
 
     private final StorageProvider sourceStorage;

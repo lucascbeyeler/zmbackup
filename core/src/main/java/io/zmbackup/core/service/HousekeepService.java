@@ -85,6 +85,10 @@ public class HousekeepService {
         return chains;
     }
 
+    /**
+     * A full backup that failed does not start a chain, because later incrementals still need the last good
+     * one.
+     */
     private static boolean startsNewChain(BackupSession session) {
         return session.type() == BackupType.FULL && session.status() == SessionStatus.FINISHED;
     }
@@ -100,6 +104,11 @@ public class HousekeepService {
         return storageProvider.deleteEmptyFiles();
     }
 
+    /**
+     * Files first, then the record. If the files cannot be deleted, the session still shows in the list and
+     * can be tried again. The other way round, backups holding password hashes could stay on disk with
+     * nothing pointing to them. A failure does not stop the other sessions from being removed.
+     */
     private boolean remove(BackupSession session) {
         try {
             storageProvider.deleteSession(session.sessionId());

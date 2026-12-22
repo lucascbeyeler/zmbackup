@@ -13,8 +13,16 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+/**
+ * Runs tasks on a new thread pool and returns their results in the order they were given. One failed task
+ * never stops the others.
+ */
 final class Parallel {
 
+    /**
+     * A last safety net, for a task that hangs despite the adapters' own network limits. Real work should
+     * never reach it.
+     */
     private static final Duration TASK_TIMEOUT = Duration.ofHours(12);
 
     private Parallel() {}
@@ -32,6 +40,8 @@ final class Parallel {
                 futures.add(executor.submit(task));
             }
 
+            // One deadline for the whole batch. A fresh limit per future would let a batch of hung tasks wait
+            // tasks x timeout.
             Instant deadline = Instant.now().plus(taskTimeout);
 
             List<T> results = new ArrayList<>(futures.size());
@@ -61,6 +71,7 @@ final class Parallel {
             return results;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            // shutdown() alone would still start tasks that are already in the queue.
             executor.shutdownNow();
             throw new IOException("Interrupted while running parallel tasks", e);
         } finally {

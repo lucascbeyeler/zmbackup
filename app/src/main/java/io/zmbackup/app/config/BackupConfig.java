@@ -14,6 +14,7 @@ public record BackupConfig(
         boolean preserveIncrementalChains,
         EmailNotifyConfig emailNotify) {
 
+    /** Stops a typing mistake from flooding Zimbra with connections. */
     private static final int MAX_PARALLEL_PROCESSES = 256;
 
     public BackupConfig {

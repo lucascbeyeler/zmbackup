@@ -39,6 +39,7 @@ public class LocalStorageProvider implements StorageProvider {
     @Override
     public boolean exists(String sessionId, String account, String suffix) throws IOException {
         try {
+            // Not Files.exists, which returns false on read errors too.
             Files.readAttributes(accountFile(sessionId, account, suffix), BasicFileAttributes.class);
             return true;
         } catch (NoSuchFileException e) {
@@ -71,6 +72,7 @@ public class LocalStorageProvider implements StorageProvider {
         return totalBytes;
     }
 
+    /** Matches the exact file name, so alice@example.com does not also count alice@example.com.au.tgz. */
     private static boolean isAccountFile(Path path, String account) {
         String prefix = account + ".";
         String fileName =
@@ -138,6 +140,7 @@ public class LocalStorageProvider implements StorageProvider {
         return removed[0];
     }
 
+    /** Every method must get its folder here, so that an ID with "../" can never lead outside workDir. */
     private Path sessionDir(String sessionId) {
         Path dir = workDir.resolve(sessionId).normalize();
         if (!workDir.equals(dir.getParent())) {
@@ -146,6 +149,7 @@ public class LocalStorageProvider implements StorageProvider {
         return dir;
     }
 
+    /** Refuses names that lead outside the session folder. For signature names this is the only check. */
     private Path accountFile(String sessionId, String account, String suffix) {
         Path sessionDir = sessionDir(sessionId);
         Path file = sessionDir.resolve(account + "." + suffix).normalize();

@@ -22,6 +22,10 @@ public final class YamlConfigLoader {
 
     private YamlConfigLoader() {}
 
+    /**
+     * SnakeYAML's default constructor can create any Java object named in the file. This one only reads plain
+     * values.
+     */
     private static Yaml newYaml() {
         return new Yaml(new SafeConstructor(new LoaderOptions()));
     }
@@ -255,6 +259,7 @@ public final class YamlConfigLoader {
         throw new ConfigException("Expected a boolean at '" + dottedPath + "', got: " + value);
     }
 
+    /** A quoted "false" comes back from SnakeYAML as text, not as a Boolean. */
     private static Optional<Boolean> parseBoolean(String text) {
         return switch (text.strip().toLowerCase(Locale.ROOT)) {
             case "true", "yes", "on" -> Optional.of(Boolean.TRUE);

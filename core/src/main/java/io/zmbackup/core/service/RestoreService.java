@@ -139,6 +139,7 @@ public class RestoreService {
         return restoreFull(sessionId, accounts, false);
     }
 
+    /** Restores LDAP for every account before any mailbox. An account fails if either part failed. */
     public RestoreResult restoreFull(String sessionId, List<String> accounts, boolean verify) throws IOException {
         RestoreResult ldapResult = restoreLdap(sessionId, accounts);
         RestoreResult mailboxResult = restoreMailbox(sessionId, accounts, null, verify);
@@ -149,6 +150,8 @@ public class RestoreService {
 
     private boolean restoreLdapOne(String sessionId, String account) {
         try (InputStream source = storageProvider.openRead(sessionId, account, LDIFF_SUFFIX)) {
+            // The type is not used: the adapter reads the target DN from the LDIF. So this also restores
+            // aliases, lists and signatures.
             ldapExporter.restore(LdapObjectType.ACCOUNT, source);
             return true;
         } catch (IOException e) {
@@ -184,6 +187,7 @@ public class RestoreService {
 
     private boolean restoreMailboxOne(String sessionId, String account, String destination, boolean verify) {
         try {
+            // Must stay inside the try: a storage error here is a failed restore, not a missing file.
             if (!storageProvider.exists(sessionId, account, TGZ_SUFFIX)) {
                 return true;
             }
@@ -194,6 +198,8 @@ public class RestoreService {
             }
             if (expectedEntries > 0) {
                 long actualEntries = exportAndCountEntries(destination);
+                // Compare what was gained, not the total: a mailbox that already had other mail would pass
+                // even if everything was dropped.
                 long gained = actualEntries - baselineEntries;
                 if (gained < expectedEntries) {
                     LOG.warning(() -> "Mailbox restore verification failed for " + account + " (destination "
