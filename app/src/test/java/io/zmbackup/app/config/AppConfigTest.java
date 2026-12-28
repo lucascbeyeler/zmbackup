@@ -22,6 +22,7 @@ class AppConfigTest {
             Path.of("/etc/zmbackup/blockedlist.conf"),
             3,
             30,
+            0,
             true,
             false,
             new EmailNotifyConfig(

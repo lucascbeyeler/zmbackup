@@ -204,6 +204,17 @@ class LocalStorageProviderTest {
                 IllegalArgumentException.class, () -> provider.exists("../../etc", "user@example.com", "tgz"));
     }
 
+    @Test
+    void spaceIsReportedOnlyWhenWorkDirExists() throws IOException {
+        write("full-1", "user@example.com", "tgz", "x");
+
+        assertTrue(provider.usableSpace().orElseThrow() > 0);
+        assertTrue(provider.totalSpace().orElseThrow() >= provider.usableSpace().orElseThrow());
+        LocalStorageProvider missing = new LocalStorageProvider(Path.of("/nonexistent/zmbackup"));
+        assertTrue(missing.usableSpace().isEmpty());
+        assertTrue(missing.totalSpace().isEmpty());
+    }
+
     private void write(String sessionId, String account, String suffix, String content) throws IOException {
         try (OutputStream out = provider.openWrite(sessionId, account, suffix)) {
             out.write(content.getBytes(StandardCharsets.UTF_8));

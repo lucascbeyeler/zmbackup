@@ -131,6 +131,39 @@ class HousekeepCommandTest {
     }
 
     @Test
+    void removesUnexpiredBackupsToFreeSpaceButKeepsTheNewestAndWarns() throws Exception {
+        Path configFile = writeConfig(30);
+        // A disk in use never has this much free, so everything that may be removed is.
+        Files.writeString(
+                configFile,
+                Files.readString(configFile)
+                        .replace("  rotateDays: 30\n", "  rotateDays: 30\n  minFreeSpacePercent: 100\n"));
+        AppContext context = AppContext.fromConfigFile(configFile);
+        Instant now = Instant.now();
+        for (int day = 1; day <= 2; day++) {
+            String sessionId = "ldap-" + day;
+            context.metadataStore().save(session(sessionId, now.minus(10 - day, ChronoUnit.DAYS)));
+            context.metadataStore()
+                    .recordAccountBackup(
+                            new BackupAccountRecord(null, sessionId, "alice@example.com", 1L, now, now));
+            try (var writer = context.storageProvider().openWrite(sessionId, "alice@example.com", "ldiff")) {
+                writer.write(1);
+            }
+        }
+
+        StringWriter out = new StringWriter();
+        int exitCode = commandLine(out).execute("--config", configFile.toString(), "housekeep");
+
+        assertEquals(0, exitCode);
+        assertTrue(out.toString().contains("Backup session ldap-1 removed to free space."));
+        assertTrue(out.toString().contains("Warning: Only "));
+        assertFalse(context.storageProvider().sessionExists("ldap-1"));
+        assertTrue(context.storageProvider().sessionExists("ldap-2"));
+        assertTrue(context.metadataStore().findSession("ldap-2").isPresent());
+        assertTrue(Files.readString(tempDir.resolve("zmbackup.log")).contains("ldap-1 removed to free space"));
+    }
+
+    @Test
     void failsWithoutRunningWhenAnotherProcessHoldsTheLock() throws Exception {
         Path configFile = writeConfig(7);
         StringWriter out = new StringWriter();

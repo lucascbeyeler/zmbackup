@@ -68,6 +68,13 @@ backup:
   maxParallelProcesses: {MAX_PARALLEL_PROCESS}
   # How many days of backups to keep before housekeeping deletes them. Optional, defaults to 30.
   rotateDays: {ROTATE_TIME}
+  # How much of the disk holding workDir housekeeping keeps free, as a percentage of its total
+  # size, from 0 to 100. Write it without the % sign. When less is free, it removes the oldest
+  # backups, even those newer than rotateDays, until there is enough space. It never removes the
+  # newest backup of an account, nor the incremental backups that build on it. Choose a value
+  # that leaves room for a full backup. Has no effect when storage.backend is s3. Optional,
+  # defaults to 0, which never removes backups to free space.
+  minFreeSpacePercent: 0
   # Whether housekeeping keeps an expired full backup, and the incremental backups that follow it,
   # until the last incremental before the next full backup has also expired - so incremental
   # backups are never left without the full backup they build on. Optional, defaults to false.

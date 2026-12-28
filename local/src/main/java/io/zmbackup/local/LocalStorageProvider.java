@@ -13,6 +13,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.FileVisitResult;
 import java.util.Objects;
+import java.util.OptionalLong;
 
 public class LocalStorageProvider implements StorageProvider {
 
@@ -138,6 +139,22 @@ public class LocalStorageProvider implements StorageProvider {
             }
         });
         return removed[0];
+    }
+
+    @Override
+    public OptionalLong usableSpace() throws IOException {
+        if (!Files.isDirectory(workDir)) {
+            return OptionalLong.empty();
+        }
+        return OptionalLong.of(Files.getFileStore(workDir).getUsableSpace());
+    }
+
+    @Override
+    public OptionalLong totalSpace() throws IOException {
+        if (!Files.isDirectory(workDir)) {
+            return OptionalLong.empty();
+        }
+        return OptionalLong.of(Files.getFileStore(workDir).getTotalSpace());
     }
 
     /** Every method must get its folder here, so that an ID with "../" can never lead outside workDir. */

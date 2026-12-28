@@ -3,6 +3,7 @@ package io.zmbackup.core.port;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.OptionalLong;
 
 /**
  * Where backup files are kept. Implementations must not trust sessionId or account: not every value is
@@ -30,4 +31,14 @@ public interface StorageProvider {
     void deleteSession(String sessionId) throws IOException;
 
     int deleteEmptyFiles() throws IOException;
+
+    /** Bytes still free for new backups, or empty when the storage has no such limit, like S3. */
+    default OptionalLong usableSpace() throws IOException {
+        return OptionalLong.empty();
+    }
+
+    /** Size of the whole storage in bytes, or empty in the same cases as usableSpace. */
+    default OptionalLong totalSpace() throws IOException {
+        return OptionalLong.empty();
+    }
 }
