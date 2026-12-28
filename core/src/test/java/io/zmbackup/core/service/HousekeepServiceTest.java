@@ -8,6 +8,7 @@ import io.zmbackup.core.domain.BackupAccountRecord;
 import io.zmbackup.core.domain.BackupSession;
 import io.zmbackup.core.domain.BackupType;
 import io.zmbackup.core.domain.SessionStatus;
+import io.zmbackup.core.domain.SpaceRotationResult;
 import io.zmbackup.core.port.MetadataStore;
 import io.zmbackup.core.port.StorageProvider;
 import java.io.IOException;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -206,6 +208,162 @@ class HousekeepServiceTest {
         assertTrue(storageProvider.content.containsKey("ldap-full/alice@example.com.ldiff"));
     }
 
+    @Test
+    void freeSpaceRemovesNothingWhenThereIsEnough() throws IOException {
+        store("ldap-1", BackupType.LDAP, 9, "alice");
+        store("ldap-2", BackupType.LDAP, 8, "alice");
+        storageProvider.capacity = 30;
+
+        SpaceRotationResult result = housekeepService.freeSpace(33);
+
+        assertEquals(List.of(), result.removed());
+        assertTrue(!result.belowMinimum());
+        assertEquals(0, metadataStore.vacuumCalls);
+    }
+
+    @Test
+    void freeSpaceDoesNothingWhenTheStorageHasNoLimit() throws IOException {
+        store("ldap-1", BackupType.LDAP, 9, "alice");
+        store("ldap-2", BackupType.LDAP, 8, "alice");
+
+        SpaceRotationResult result = housekeepService.freeSpace(33);
+
+        assertEquals(List.of(), result.removed());
+        assertTrue(result.freeBytes().isEmpty());
+        assertTrue(!result.belowMinimum());
+    }
+
+    @Test
+    void freeSpaceRejectsAPercentageOutsideZeroToOneHundred() {
+        assertThrows(IllegalArgumentException.class, () -> housekeepService.freeSpace(-1));
+        assertThrows(IllegalArgumentException.class, () -> housekeepService.freeSpace(101));
+    }
+
+    @Test
+    void freeSpaceReportsWhenItCannotFreeEnough() throws IOException {
+        store("ldap-1", BackupType.LDAP, 9, "alice");
+        storageProvider.capacity = 200;
+
+        SpaceRotationResult result = housekeepService.freeSpace(97);
+
+        assertEquals(List.of(), result.removed());
+        assertEquals(194, result.minimumFreeBytes());
+        assertTrue(result.belowMinimum());
+    }
+
+    @Test
+    void freeSpaceRemovesTheOldestBackupsOnlyUntilThereIsEnough() throws IOException {
+        for (int i = 1; i <= 4; i++) {
+            store("ldap-" + i, BackupType.LDAP, 10 - i, "alice");
+        }
+
+        assertEquals(List.of("ldap-1", "ldap-2"), freeWhenFull(50));
+        assertEquals(1, metadataStore.vacuumCalls);
+    }
+
+    @Test
+    void freeSpaceRemovesAChainFromItsLastIncrementalBackToItsFull() throws IOException {
+        store("full-1", BackupType.FULL, 9, "alice");
+        store("inc-1", BackupType.INCREMENTAL, 8, "alice");
+        store("inc-2", BackupType.INCREMENTAL, 7, "alice");
+        store("full-2", BackupType.FULL, 6, "alice");
+        store("inc-3", BackupType.INCREMENTAL, 5, "alice");
+
+        assertEquals(List.of("inc-2"), freeWhenFull(20));
+        assertEquals(List.of("inc-1", "full-1"), freeWhenFull(100));
+        assertTrue(metadataStore.findSession("full-2").isPresent());
+        assertTrue(metadataStore.findSession("inc-3").isPresent());
+    }
+
+    @Test
+    void freeSpaceKeepsAFullThatANewerOneDoesNotReplaceForEveryAccount() throws IOException {
+        store("full-all", BackupType.FULL, 9, "alice", "bob");
+        store("inc-all", BackupType.INCREMENTAL, 8, "alice", "bob");
+        store("inc-alice", BackupType.INCREMENTAL, 7, "alice");
+        store("full-alice", BackupType.FULL, 6, "alice");
+
+        assertEquals(List.of("inc-alice"), freeWhenFull(100));
+    }
+
+    @Test
+    void freeSpaceKeepsAFullUntilBothItsMailboxAndLdapPartsHaveANewerCopy() throws IOException {
+        store("full-1", BackupType.FULL, 9, "alice");
+        store("mbox-1", BackupType.MAILBOX, 8, "alice");
+        assertEquals(List.of(), freeWhenFull(100));
+
+        store("ldap-1", BackupType.LDAP, 7, "alice");
+        assertEquals(List.of("full-1"), freeWhenFull(100));
+    }
+
+    @Test
+    void freeSpaceNeverCountsASessionWithoutFilesAsANewerCopy() throws IOException {
+        store("full-1", BackupType.FULL, 9, "alice");
+        store("full-ghost", BackupType.FULL, 8, "alice");
+        storageProvider.content.remove("full-ghost/alice");
+
+        assertEquals(List.of(), freeWhenFull(100));
+    }
+
+    @Test
+    void freeSpaceRemovesFailedSessionsThatSavedNothingFirst() throws IOException {
+        store("ldap-1", BackupType.LDAP, 9, "alice");
+        store("ldap-2", BackupType.LDAP, 8, "alice");
+        Instant at = Instant.now().minus(1, ChronoUnit.DAYS);
+        metadataStore.save(new BackupSession("full-failed", BackupType.FULL, SessionStatus.FAILED, at, at, 0L));
+        storageProvider.content.put("full-failed/partial", new byte[10]);
+
+        assertEquals(List.of("full-failed"), freeWhenFull(33));
+    }
+
+    @Test
+    void freeSpaceKeepsRunningSessionsAndFinishedOnesWithNoRecordedAccounts() throws IOException {
+        Instant at = Instant.now().minus(1, ChronoUnit.DAYS);
+        metadataStore.save(session("ldap-unknown", at));
+        metadataStore.save(
+                new BackupSession("ldap-running", BackupType.LDAP, SessionStatus.IN_PROGRESS, at, null, null));
+        storageProvider.content.put("ldap-unknown/a", new byte[10]);
+        storageProvider.content.put("ldap-running/a", new byte[10]);
+
+        assertEquals(List.of(), freeWhenFull(100));
+    }
+
+    @Test
+    void freeSpaceKeepsAFullWhenItsIncrementalCannotBeRemoved() throws IOException {
+        store("full-1", BackupType.FULL, 9, "alice");
+        store("inc-1", BackupType.INCREMENTAL, 8, "alice");
+        store("full-2", BackupType.FULL, 7, "alice");
+        storageProvider.failOnDelete.add("inc-1");
+
+        assertEquals(List.of(), freeWhenFull(100));
+    }
+
+    @Test
+    void freeSpaceDoesNotOverDeleteWhenTheStorageFreesSpaceLate() throws IOException {
+        for (int i = 1; i <= 4; i++) {
+            store("ldap-" + i, BackupType.LDAP, 10 - i, "alice");
+        }
+        storageProvider.freesSpaceOnDelete = false;
+
+        assertEquals(List.of("ldap-1"), freeWhenFull(25));
+    }
+
+    /** Runs with no space left at all. Every stored account takes 10 bytes. */
+    private List<String> freeWhenFull(int minimumFreePercent) throws IOException {
+        storageProvider.capacity =
+                storageProvider.content.values().stream().mapToLong(bytes -> bytes.length).sum();
+        SpaceRotationResult result = housekeepService.freeSpace(minimumFreePercent);
+        return result.removed().stream().map(BackupSession::sessionId).toList();
+    }
+
+    private void store(String sessionId, BackupType type, int daysAgo, String... accounts) {
+        Instant at = Instant.now().minus(daysAgo, ChronoUnit.DAYS);
+        metadataStore.save(session(sessionId, type, at));
+        for (String account : accounts) {
+            metadataStore.recordAccountBackup(new BackupAccountRecord(null, sessionId, account, 10L, at, at));
+            storageProvider.content.put(sessionId + "/" + account, new byte[10]);
+        }
+    }
+
     private static BackupSession session(String sessionId, Instant completedAt) {
         return session(sessionId, BackupType.LDAP, completedAt);
     }
@@ -219,6 +377,8 @@ class HousekeepServiceTest {
         final Map<String, byte[]> content = new LinkedHashMap<>();
         final Set<String> deletedSessions = new java.util.HashSet<>();
         final Set<String> failOnDelete = new java.util.HashSet<>();
+        long capacity = -1;
+        boolean freesSpaceOnDelete = true;
 
         @Override
         public OutputStream openWrite(String sessionId, String account, String suffix) {
@@ -247,7 +407,24 @@ class HousekeepServiceTest {
 
         @Override
         public long sizeOfSession(String sessionId) {
-            throw new UnsupportedOperationException();
+            return content.entrySet().stream()
+                    .filter(entry -> entry.getKey().startsWith(sessionId + "/"))
+                    .mapToLong(entry -> entry.getValue().length)
+                    .sum();
+        }
+
+        @Override
+        public OptionalLong usableSpace() {
+            if (capacity < 0) {
+                return OptionalLong.empty();
+            }
+            long used = content.values().stream().mapToLong(bytes -> bytes.length).sum();
+            return OptionalLong.of(freesSpaceOnDelete ? capacity - used : 0);
+        }
+
+        @Override
+        public OptionalLong totalSpace() {
+            return capacity < 0 ? OptionalLong.empty() : OptionalLong.of(capacity);
         }
 
         @Override

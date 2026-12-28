@@ -190,6 +190,7 @@ class AppContextTest {
                         tempDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(
@@ -362,6 +363,7 @@ class AppContextTest {
                         workDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(
@@ -395,6 +397,7 @@ class AppContextTest {
                         workDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(
@@ -458,6 +461,7 @@ class AppContextTest {
                         workDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(
@@ -484,6 +488,7 @@ class AppContextTest {
                         workDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(
@@ -523,6 +528,7 @@ class AppContextTest {
                         workDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(
@@ -556,6 +562,7 @@ class AppContextTest {
                         workDir.resolve("blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         new EmailNotifyConfig(

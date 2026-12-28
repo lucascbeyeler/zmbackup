@@ -52,6 +52,7 @@ class YamlConfigLoaderTest {
               blockedListFile: /etc/zmbackup/blockedlist.conf
               maxParallelProcesses: 5
               rotateDays: 14
+              minFreeSpacePercent: 20
               lockBackup: false
               preserveIncrementalChains: true
               emailNotify:
@@ -136,6 +137,7 @@ class YamlConfigLoaderTest {
         assertEquals(Path.of("/etc/zmbackup/blockedlist.conf"), config.backup().blockedListFile());
         assertEquals(5, config.backup().maxParallelProcesses());
         assertEquals(14, config.backup().rotateDays());
+        assertEquals(20, config.backup().minFreeSpacePercent());
         assertEquals(false, config.backup().lockBackup());
         assertTrue(config.backup().preserveIncrementalChains());
         assertEquals(EmailNotifyLevel.ERROR, config.backup().emailNotify().level());
@@ -219,6 +221,7 @@ class YamlConfigLoaderTest {
         assertEquals(config.backup().workDir(), config.backup().metadataDir());
         assertEquals(3, config.backup().maxParallelProcesses());
         assertEquals(30, config.backup().rotateDays());
+        assertEquals(0, config.backup().minFreeSpacePercent());
         assertTrue(config.backup().lockBackup());
         assertFalse(config.backup().preserveIncrementalChains());
         assertEquals(EmailNotifyLevel.ALL, config.backup().emailNotify().level());

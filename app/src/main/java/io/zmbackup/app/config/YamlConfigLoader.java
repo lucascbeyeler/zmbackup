@@ -145,6 +145,7 @@ public final class YamlConfigLoader {
                 requirePath(root, "backup.blockedListFile"),
                 optionalInt(root, "backup.maxParallelProcesses", 3),
                 optionalInt(root, "backup.rotateDays", 30),
+                optionalInt(root, "backup.minFreeSpacePercent", 0),
                 optionalBoolean(root, "backup.lockBackup", true),
                 optionalBoolean(root, "backup.preserveIncrementalChains", false),
                 parseEmailNotify(root));

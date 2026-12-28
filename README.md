@@ -261,6 +261,14 @@ $ zmbackup delete --session full-20170621201603
 $ zmbackup housekeep
 ```
 
+By default `housekeep` removes only backups older than `backup.rotateDays`. To also make room when the
+disk fills up, set `backup.minFreeSpacePercent` in `/etc/zmbackup/zmbackup.yaml` to the percentage of
+the disk to keep free, for example `20`. Choose a value that leaves room for the next full backup.
+When less is free, `housekeep` removes the oldest backups until there is enough, even if
+they are newer than `rotateDays`. It never removes the newest backup of an account, nor the
+incremental backups that build on it, and it warns if it cannot free enough. The check runs only during
+`housekeep`, not during a backup, and it does not apply to S3 storage.
+
 See [Installation](#installation) above for `migrate` and `truncate`.
 
 ## Scheduling backups

@@ -10,6 +10,7 @@ public record BackupConfig(
         Path blockedListFile,
         int maxParallelProcesses,
         int rotateDays,
+        int minFreeSpacePercent,
         boolean lockBackup,
         boolean preserveIncrementalChains,
         EmailNotifyConfig emailNotify) {
@@ -31,6 +32,9 @@ public record BackupConfig(
         }
         if (rotateDays < 0) {
             throw new IllegalArgumentException("rotateDays must not be negative");
+        }
+        if (minFreeSpacePercent < 0 || minFreeSpacePercent > 100) {
+            throw new IllegalArgumentException("minFreeSpacePercent must be between 0 and 100");
         }
     }
 }

@@ -27,6 +27,7 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         0,
                         30,
+                        0,
                         true,
                         false,
                         EMAIL_NOTIFY));
@@ -45,6 +46,7 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         257,
                         30,
+                        0,
                         true,
                         false,
                         EMAIL_NOTIFY));
@@ -61,6 +63,7 @@ class BackupConfigTest {
                 Path.of("/etc/zmbackup/blockedlist.conf"),
                 256,
                 30,
+                0,
                 true,
                 false,
                 EMAIL_NOTIFY);
@@ -79,11 +82,42 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         3,
                         -1,
+                        0,
                         true,
                         false,
                         EMAIL_NOTIFY));
 
         assertEquals("rotateDays must not be negative", exception.getMessage());
+    }
+
+    @Test
+    void rejectsMinFreeSpacePercentOutsideZeroToOneHundred() {
+        for (int percent : new int[] {-1, 101}) {
+            IllegalArgumentException exception =
+                    assertThrows(IllegalArgumentException.class, () -> withMinFreeSpacePercent(percent));
+
+            assertEquals("minFreeSpacePercent must be between 0 and 100", exception.getMessage());
+        }
+    }
+
+    @Test
+    void acceptsMinFreeSpacePercentAtItsLimits() {
+        assertEquals(0, withMinFreeSpacePercent(0).minFreeSpacePercent());
+        assertEquals(100, withMinFreeSpacePercent(100).minFreeSpacePercent());
+    }
+
+    private static BackupConfig withMinFreeSpacePercent(int minFreeSpacePercent) {
+        return new BackupConfig(
+                Path.of("/opt/zimbra/backup"),
+                Path.of("/opt/zimbra/backup"),
+                Path.of("/opt/zimbra/log/zmbackup.log"),
+                Path.of("/etc/zmbackup/blockedlist.conf"),
+                3,
+                30,
+                minFreeSpacePercent,
+                true,
+                false,
+                EMAIL_NOTIFY);
     }
 
     @Test
@@ -97,6 +131,7 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         EMAIL_NOTIFY));
@@ -113,6 +148,7 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         EMAIL_NOTIFY));
@@ -129,6 +165,7 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         EMAIL_NOTIFY));
@@ -140,7 +177,7 @@ class BackupConfigTest {
                 NullPointerException.class,
                 () -> new BackupConfig(
                         Path.of("/opt/zimbra/backup"), Path.of("/opt/zimbra/backup"),
-                        Path.of("/opt/zimbra/log/zmbackup.log"), null, 3, 30, true, false,
+                        Path.of("/opt/zimbra/log/zmbackup.log"), null, 3, 30, 0, true, false,
                         EMAIL_NOTIFY));
     }
 
@@ -155,6 +192,7 @@ class BackupConfigTest {
                         Path.of("/etc/zmbackup/blockedlist.conf"),
                         3,
                         30,
+                        0,
                         true,
                         false,
                         null));
@@ -168,6 +206,7 @@ class BackupConfigTest {
                 Path.of("/opt/zimbra/log/zmbackup.log"),
                 Path.of("/etc/zmbackup/blockedlist.conf"),
                 1,
+                0,
                 0,
                 true,
                 false,
@@ -186,6 +225,7 @@ class BackupConfigTest {
                 Path.of("/etc/zmbackup/blockedlist.conf"),
                 3,
                 30,
+                0,
                 true,
                 false,
                 EMAIL_NOTIFY);
